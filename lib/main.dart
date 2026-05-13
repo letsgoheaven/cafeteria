@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'data/sample_selected_menus.dart';
-import 'screens/nutrition_summary_screen.dart';
+import 'data/sample_menu_data.dart';
+import 'screens/menu_list_screen.dart';
 
 void main() {
   runApp(const CafeteriaApp());
@@ -21,9 +21,9 @@ class CafeteriaApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: NutritionSummaryScreen(
-        summaryDate: SampleSelectedMenus.summaryDate,
-        menus: SampleSelectedMenus.items,
+      home: MenuListScreen(
+        date: SampleMenuData.date,
+        cafeteriaGroups: SampleMenuData.cafeteriaGroups,
       ),
     );
   }

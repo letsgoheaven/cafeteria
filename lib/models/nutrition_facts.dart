@@ -14,6 +14,22 @@ class NutritionFacts {
   final double fatG;
   final double sodiumMg;
 
+  static const NutritionFacts zero = NutritionFacts(
+    caloriesKcal: 0,
+    carbohydrateG: 0,
+    proteinG: 0,
+    fatG: 0,
+    sodiumMg: 0,
+  );
+
+  static const NutritionFacts dailyReference = NutritionFacts(
+    caloriesKcal: 2000,
+    carbohydrateG: 324,
+    proteinG: 55,
+    fatG: 54,
+    sodiumMg: 2000,
+  );
+
   NutritionFacts operator +(NutritionFacts o) => NutritionFacts(
         caloriesKcal: caloriesKcal + o.caloriesKcal,
         carbohydrateG: carbohydrateG + o.carbohydrateG,
@@ -23,5 +39,5 @@ class NutritionFacts {
       );
 
   static NutritionFacts sum(Iterable<NutritionFacts> items) =>
-      items.reduce((a, b) => a + b);
+      items.fold<NutritionFacts>(zero, (total, item) => total + item);
 }
