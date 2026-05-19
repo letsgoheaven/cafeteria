@@ -31,12 +31,12 @@ class NutritionFacts {
   );
 
   NutritionFacts operator +(NutritionFacts o) => NutritionFacts(
-        caloriesKcal: caloriesKcal + o.caloriesKcal,
-        carbohydrateG: carbohydrateG + o.carbohydrateG,
-        proteinG: proteinG + o.proteinG,
-        fatG: fatG + o.fatG,
-        sodiumMg: sodiumMg + o.sodiumMg,
-      );
+    caloriesKcal: caloriesKcal + o.caloriesKcal,
+    carbohydrateG: carbohydrateG + o.carbohydrateG,
+    proteinG: proteinG + o.proteinG,
+    fatG: fatG + o.fatG,
+    sodiumMg: sodiumMg + o.sodiumMg,
+  );
 
   static NutritionFacts sum(Iterable<NutritionFacts> items) =>
       items.fold<NutritionFacts>(zero, (total, item) => total + item);

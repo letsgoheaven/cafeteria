@@ -19,6 +19,11 @@ class CafeteriaApp extends StatelessWidget {
           seedColor: const Color(0xFF2E7D32),
           brightness: Brightness.light,
         ),
+        cardTheme: const CardThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+        ),
         useMaterial3: true,
       ),
       home: MenuListScreen(

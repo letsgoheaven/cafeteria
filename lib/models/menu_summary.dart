@@ -2,18 +2,14 @@ import 'meal_type.dart';
 import 'nutrition_facts.dart';
 import 'selected_menu_line.dart';
 
-enum AnalysisStatus {
-  pending,
-  completed,
-  failed,
-}
+enum AnalysisStatus { pending, completed, failed }
 
 extension AnalysisStatusLabel on AnalysisStatus {
   String get koLabel => switch (this) {
-        AnalysisStatus.pending => '분석 대기',
-        AnalysisStatus.completed => '분석 완료',
-        AnalysisStatus.failed => '분석 실패',
-      };
+    AnalysisStatus.pending => '분석 대기',
+    AnalysisStatus.completed => '분석 완료',
+    AnalysisStatus.failed => '분석 실패',
+  };
 }
 
 /// OpenAPI `MenuSummary`에 화면 검증용 영양 정보를 더한 로컬 모델.
@@ -43,12 +39,12 @@ class MenuSummary {
   final String? comment;
 
   SelectedMenuLine toSelectedLine() => SelectedMenuLine(
-        id: id,
-        date: date,
-        cafeteriaName: cafeteriaName,
-        mealType: mealType,
-        title: title,
-        rawMenuText: rawMenuText,
-        nutrition: nutrition,
-      );
+    id: id,
+    date: date,
+    cafeteriaName: cafeteriaName,
+    mealType: mealType,
+    title: title,
+    rawMenuText: rawMenuText,
+    nutrition: nutrition,
+  );
 }

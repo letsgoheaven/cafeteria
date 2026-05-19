@@ -10,8 +10,7 @@ class SampleMenuData {
 
   static const String date = '2026-05-13';
 
-  static const List<CafeteriaMenuGroup> cafeteriaGroups =
-      <CafeteriaMenuGroup>[
+  static const List<CafeteriaMenuGroup> cafeteriaGroups = <CafeteriaMenuGroup>[
     CafeteriaMenuGroup(
       cafeteria: Cafeteria(id: 1, name: '학생식당'),
       menus: <MenuSummary>[
