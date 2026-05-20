@@ -4,4 +4,7 @@ class Cafeteria {
 
   final int id;
   final String name;
+
+  factory Cafeteria.fromJson(Map<String, dynamic> json) =>
+      Cafeteria(id: (json['id'] as num).toInt(), name: json['name'] as String);
 }

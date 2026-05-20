@@ -4,6 +4,14 @@ import 'selected_menu_line.dart';
 
 enum AnalysisStatus { pending, completed, failed }
 
+extension AnalysisStatusParsing on AnalysisStatus {
+  static AnalysisStatus fromJson(Object? value) => switch (value) {
+    'completed' => AnalysisStatus.completed,
+    'failed' => AnalysisStatus.failed,
+    _ => AnalysisStatus.pending,
+  };
+}
+
 extension AnalysisStatusLabel on AnalysisStatus {
   String get koLabel => switch (this) {
     AnalysisStatus.pending => '분석 대기',
@@ -37,6 +45,45 @@ class MenuSummary {
   final AnalysisStatus analysisStatus;
   final NutritionFacts nutrition;
   final String? comment;
+
+  factory MenuSummary.fromJson(
+    Map<String, dynamic> json, {
+    required String cafeteriaName,
+    NutritionFacts nutrition = NutritionFacts.zero,
+    String? comment,
+  }) => MenuSummary(
+    id: (json['id'] as num).toInt(),
+    date: json['date'] as String,
+    cafeteriaId: (json['cafeteriaId'] as num).toInt(),
+    cafeteriaName: cafeteriaName,
+    mealType: MealTypeParsing.fromJson(json['mealType']),
+    title: json['title'] as String,
+    rawMenuText: json['rawMenuText'] as String,
+    analysisStatus: AnalysisStatusParsing.fromJson(json['analysisStatus']),
+    nutrition: nutrition,
+    comment: comment,
+  );
+
+  factory MenuSummary.fromDetailJson(Map<String, dynamic> json) {
+    final cafeteria = json['cafeteria'] as Map<String, dynamic>;
+    final analysis = json['analysis'] as Map<String, dynamic>?;
+    final nutritionJson = analysis?['nutrition'] as Map<String, dynamic>?;
+
+    return MenuSummary(
+      id: (json['id'] as num).toInt(),
+      date: json['date'] as String,
+      cafeteriaId: (cafeteria['id'] as num).toInt(),
+      cafeteriaName: cafeteria['name'] as String,
+      mealType: MealTypeParsing.fromJson(json['mealType']),
+      title: json['title'] as String,
+      rawMenuText: json['rawMenuText'] as String,
+      analysisStatus: AnalysisStatusParsing.fromJson(json['analysisStatus']),
+      nutrition: nutritionJson == null
+          ? NutritionFacts.zero
+          : NutritionFacts.fromJson(nutritionJson),
+      comment: analysis?['comment'] as String?,
+    );
+  }
 
   SelectedMenuLine toSelectedLine() => SelectedMenuLine(
     id: id,

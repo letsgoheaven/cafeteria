@@ -7,4 +7,22 @@ class CafeteriaMenuGroup {
 
   final Cafeteria cafeteria;
   final List<MenuSummary> menus;
+
+  factory CafeteriaMenuGroup.fromJson(Map<String, dynamic> json) {
+    final cafeteria = Cafeteria.fromJson(
+      json['cafeteria'] as Map<String, dynamic>,
+    );
+
+    return CafeteriaMenuGroup(
+      cafeteria: cafeteria,
+      menus: (json['menus'] as List<dynamic>)
+          .map(
+            (menu) => MenuSummary.fromJson(
+              menu as Map<String, dynamic>,
+              cafeteriaName: cafeteria.name,
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
 }

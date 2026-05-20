@@ -3,25 +3,71 @@ import 'package:flutter/material.dart';
 import '../models/allergy_warning.dart';
 import '../models/meal_type.dart';
 import '../models/menu_summary.dart';
+import '../services/cafeteria_api_client.dart';
 
-class MenuDetailScreen extends StatelessWidget {
+class MenuDetailScreen extends StatefulWidget {
   const MenuDetailScreen({
     super.key,
     required this.menu,
     required this.isSelected,
     required this.onToggleSelected,
+    this.apiClient,
   });
 
   final MenuSummary menu;
   final bool isSelected;
   final VoidCallback onToggleSelected;
+  final CafeteriaApiClient? apiClient;
+
+  @override
+  State<MenuDetailScreen> createState() => _MenuDetailScreenState();
+}
+
+class _MenuDetailScreenState extends State<MenuDetailScreen> {
+  late MenuSummary _menu = widget.menu;
+  bool _isLoadingDetail = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLatestDetail();
+  }
+
+  Future<void> _loadLatestDetail() async {
+    final apiClient = widget.apiClient;
+    if (apiClient == null) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingDetail = true;
+    });
+
+    try {
+      final latestMenu = await apiClient.getMenuDetail(widget.menu.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _menu = latestMenu;
+        _isLoadingDetail = false;
+      });
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoadingDetail = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final nutrition = menu.nutrition;
-    final allergyWarnings = AllergyWarningDetector.detect(menu.rawMenuText);
+    final nutrition = _menu.nutrition;
+    final allergyWarnings = AllergyWarningDetector.detect(_menu.rawMenuText);
 
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,
@@ -33,15 +79,19 @@ class MenuDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
+          if (_isLoadingDetail) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+          ],
           _DetailHeader(
-            menu: menu,
-            isSelected: isSelected,
+            menu: _menu,
+            isSelected: widget.isSelected,
             allergyCount: allergyWarnings.length,
           ),
           const SizedBox(height: 20),
           _SectionCard(
             title: '메뉴 구성',
-            child: Text(menu.rawMenuText, style: theme.textTheme.bodyLarge),
+            child: Text(_menu.rawMenuText, style: theme.textTheme.bodyLarge),
           ),
           if (allergyWarnings.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -83,7 +133,7 @@ class MenuDetailScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (menu.comment != null) ...[
+          if (_menu.comment != null) ...[
             const SizedBox(height: 12),
             _SectionCard(
               title: 'AI 식단 코멘트',
@@ -97,7 +147,7 @@ class MenuDetailScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      menu.comment!,
+                      _menu.comment!,
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
@@ -111,13 +161,15 @@ class MenuDetailScreen extends StatelessWidget {
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: FilledButton.icon(
           onPressed: () {
-            onToggleSelected();
+            widget.onToggleSelected();
             Navigator.of(context).pop();
           },
           icon: Icon(
-            isSelected ? Icons.remove_circle_outline : Icons.add_circle_outline,
+            widget.isSelected
+                ? Icons.remove_circle_outline
+                : Icons.add_circle_outline,
           ),
-          label: Text(isSelected ? '선택 해제하기' : '먹을 메뉴로 선택하기'),
+          label: Text(widget.isSelected ? '선택 해제하기' : '먹을 메뉴로 선택하기'),
         ),
       ),
     );

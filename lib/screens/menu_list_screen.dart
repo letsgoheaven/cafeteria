@@ -5,6 +5,8 @@ import '../models/cafeteria_menu_group.dart';
 import '../models/meal_type.dart';
 import '../models/menu_summary.dart';
 import '../models/selected_menu_line.dart';
+import '../services/app_auth_service.dart';
+import '../services/cafeteria_api_client.dart';
 import 'menu_detail_screen.dart';
 import 'nutrition_summary_screen.dart';
 
@@ -13,10 +15,18 @@ class MenuListScreen extends StatefulWidget {
     super.key,
     required this.date,
     required this.cafeteriaGroups,
+    this.notice,
+    this.apiClient,
+    this.authService = const DisabledAuthService(),
+    this.currentTime,
   });
 
   final String date;
   final List<CafeteriaMenuGroup> cafeteriaGroups;
+  final String? notice;
+  final CafeteriaApiClient? apiClient;
+  final AppAuthService authService;
+  final DateTime? currentTime;
 
   @override
   State<MenuListScreen> createState() => _MenuListScreenState();
@@ -24,6 +34,11 @@ class MenuListScreen extends StatefulWidget {
 
 class _MenuListScreenState extends State<MenuListScreen> {
   final Set<int> _selectedMenuIds = <int>{};
+  bool _showAllMenus = false;
+  bool _isSigningIn = false;
+
+  MealType get _activeMealType =>
+      _mealTypeForTime(widget.currentTime ?? DateTime.now());
 
   List<MenuSummary> get _allMenus => widget.cafeteriaGroups
       .expand((group) => group.menus)
@@ -33,6 +48,24 @@ class _MenuListScreenState extends State<MenuListScreen> {
       .where((menu) => _selectedMenuIds.contains(menu.id))
       .map((menu) => menu.toSelectedLine())
       .toList(growable: false);
+
+  List<CafeteriaMenuGroup> get _visibleCafeteriaGroups {
+    if (_showAllMenus) {
+      return widget.cafeteriaGroups;
+    }
+
+    return widget.cafeteriaGroups
+        .map(
+          (group) => CafeteriaMenuGroup(
+            cafeteria: group.cafeteria,
+            menus: group.menus
+                .where((menu) => menu.mealType == _activeMealType)
+                .toList(growable: false),
+          ),
+        )
+        .where((group) => group.menus.isNotEmpty)
+        .toList(growable: false);
+  }
 
   void _toggleMenu(MenuSummary menu) {
     setState(() {
@@ -67,9 +100,52 @@ class _MenuListScreenState extends State<MenuListScreen> {
           menu: menu,
           isSelected: _selectedMenuIds.contains(menu.id),
           onToggleSelected: () => _toggleMenu(menu),
+          apiClient: widget.apiClient,
         ),
       ),
     );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _isSigningIn = true;
+    });
+
+    try {
+      await widget.authService.signInWithGoogle();
+    } on AuthSignInCanceledException catch (error) {
+      _showAuthMessage(error.message);
+    } on AuthException catch (error) {
+      _showAuthMessage(error.message);
+    } on Object {
+      _showAuthMessage('Google sign-in failed. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSigningIn = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await widget.authService.signOut();
+    } on AuthException catch (error) {
+      _showAuthMessage(error.message);
+    } on Object {
+      _showAuthMessage('Sign-out failed. Please try again.');
+    }
+  }
+
+  void _showAuthMessage(String message) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -80,6 +156,11 @@ class _MenuListScreenState extends State<MenuListScreen> {
     final selectedCalories = _selectedMenus.fold<double>(
       0,
       (sum, menu) => sum + menu.nutrition.caloriesKcal,
+    );
+    final visibleCafeteriaGroups = _visibleCafeteriaGroups;
+    final visibleMenuCount = visibleCafeteriaGroups.fold<int>(
+      0,
+      (sum, group) => sum + group.menus.length,
     );
 
     return Scaffold(
@@ -92,14 +173,47 @@ class _MenuListScreenState extends State<MenuListScreen> {
           color: colorScheme.onSurface,
           fontWeight: FontWeight.w900,
         ),
+        actions: [
+          StreamBuilder<AppAuthUser?>(
+            stream: widget.authService.authStateChanges,
+            builder: (context, snapshot) {
+              return _AuthAction(
+                user: snapshot.data,
+                isSigningIn: _isSigningIn,
+                onSignIn: _signInWithGoogle,
+                onSignOut: _signOut,
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
         children: [
+          if (widget.notice != null) ...[
+            _NoticeBanner(message: widget.notice!),
+            const SizedBox(height: 12),
+          ],
           _DateHeader(
             date: widget.date,
-            cafeteriaCount: widget.cafeteriaGroups.length,
-            menuCount: _allMenus.length,
+            cafeteriaCount: visibleCafeteriaGroups.length,
+            menuCount: visibleMenuCount,
+          ),
+          const SizedBox(height: 14),
+          _MealFilterControls(
+            activeMealType: _activeMealType,
+            showAllMenus: _showAllMenus,
+            onShowCurrentMeal: () {
+              setState(() {
+                _showAllMenus = false;
+              });
+            },
+            onShowAllMenus: () {
+              setState(() {
+                _showAllMenus = true;
+              });
+            },
           ),
           const SizedBox(height: 14),
           _SelectionGuide(
@@ -107,15 +221,25 @@ class _MenuListScreenState extends State<MenuListScreen> {
             selectedCalories: selectedCalories,
           ),
           const SizedBox(height: 18),
-          for (final group in widget.cafeteriaGroups) ...[
-            _CafeteriaSection(
-              group: group,
-              selectedMenuIds: _selectedMenuIds,
-              onToggle: _toggleMenu,
-              onOpenDetail: _openDetail,
-            ),
-            const SizedBox(height: 18),
-          ],
+          if (visibleCafeteriaGroups.isEmpty)
+            _EmptyMealSection(
+              activeMealType: _activeMealType,
+              onShowAllMenus: () {
+                setState(() {
+                  _showAllMenus = true;
+                });
+              },
+            )
+          else
+            for (final group in visibleCafeteriaGroups) ...[
+              _CafeteriaSection(
+                group: group,
+                selectedMenuIds: _selectedMenuIds,
+                onToggle: _toggleMenu,
+                onOpenDetail: _openDetail,
+              ),
+              const SizedBox(height: 18),
+            ],
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -123,6 +247,218 @@ class _MenuListScreenState extends State<MenuListScreen> {
           selectedCount: selectedCount,
           selectedCalories: selectedCalories,
           onOpenSummary: selectedCount == 0 ? null : _openSummary,
+        ),
+      ),
+    );
+  }
+}
+
+MealType _mealTypeForTime(DateTime time) {
+  final minutes = time.hour * 60 + time.minute;
+  const lunchEndsAt = 14 * 60;
+
+  return minutes < lunchEndsAt ? MealType.lunch : MealType.dinner;
+}
+
+class _AuthAction extends StatelessWidget {
+  const _AuthAction({
+    required this.user,
+    required this.isSigningIn,
+    required this.onSignIn,
+    required this.onSignOut,
+  });
+
+  final AppAuthUser? user;
+  final bool isSigningIn;
+  final VoidCallback onSignIn;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final currentUser = user;
+
+    if (currentUser == null) {
+      return TextButton.icon(
+        onPressed: isSigningIn ? null : onSignIn,
+        icon: isSigningIn
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.login_outlined),
+        label: const Text('Google login'),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(
+            currentUser.label,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Sign out',
+          onPressed: onSignOut,
+          icon: const Icon(Icons.logout_outlined),
+        ),
+      ],
+    );
+  }
+}
+
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.errorContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.error.withValues(alpha: 0.25)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off_outlined, color: colorScheme.error),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onErrorContainer,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MealFilterControls extends StatelessWidget {
+  const _MealFilterControls({
+    required this.activeMealType,
+    required this.showAllMenus,
+    required this.onShowCurrentMeal,
+    required this.onShowAllMenus,
+  });
+
+  final MealType activeMealType;
+  final bool showAllMenus;
+  final VoidCallback onShowCurrentMeal;
+  final VoidCallback onShowAllMenus;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final currentMealLabel = '${activeMealType.koLabel} 메뉴';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: showAllMenus ? onShowCurrentMeal : null,
+                icon: const Icon(Icons.schedule_outlined),
+                label: Text(currentMealLabel),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: showAllMenus ? null : onShowAllMenus,
+                icon: const Icon(Icons.restaurant_menu_outlined),
+                label: const Text('모든 메뉴 보기'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMealSection extends StatelessWidget {
+  const _EmptyMealSection({
+    required this.activeMealType,
+    required this.onShowAllMenus,
+  });
+
+  final MealType activeMealType;
+  final VoidCallback onShowAllMenus;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.event_busy_outlined,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${activeMealType.koLabel} 메뉴가 없습니다',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '다른 시간대에 먹은 메뉴를 합산하려면 모든 메뉴를 확인해 주세요.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: onShowAllMenus,
+              icon: const Icon(Icons.restaurant_menu_outlined),
+              label: const Text('모든 메뉴 보기'),
+            ),
+          ],
         ),
       ),
     );
@@ -313,6 +649,8 @@ class _CafeteriaSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sortedMenus = group.menus.toList(growable: false)
+      ..sort(_compareMenusByMealTime);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,7 +675,7 @@ class _CafeteriaSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        for (final menu in group.menus)
+        for (final menu in sortedMenus)
           _MenuCard(
             menu: menu,
             isSelected: selectedMenuIds.contains(menu.id),
@@ -347,6 +685,17 @@ class _CafeteriaSection extends StatelessWidget {
       ],
     );
   }
+}
+
+int _compareMenusByMealTime(MenuSummary a, MenuSummary b) {
+  final mealTypeComparison = a.mealType.sortOrder.compareTo(
+    b.mealType.sortOrder,
+  );
+  if (mealTypeComparison != 0) {
+    return mealTypeComparison;
+  }
+
+  return a.id.compareTo(b.id);
 }
 
 String _formatKoreanDate(String date) {
